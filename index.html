@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ReChess (Offline + P2P)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">♜</div>
+      <span>ReChess</span>
+    </div>
+
+    <nav class="mode-bar">
+      <button id="btn-local" class="nav-btn active">Local 2P</button>
+      <button id="btn-host" class="nav-btn">Host P2P</button>
+      <button id="btn-join" class="nav-btn">Join P2P</button>
+      <button id="btn-new" class="nav-btn">New Game</button>
+    </nav>
+
+    <div class="top-status">
+      <span id="conn-dot" class="status-dot"></span>
+      <span id="mode-label">Local 2P</span>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="layout">
+    <!-- Left Sidebar Panel -->
+    <aside class="sidebar">
+      <div class="tabs">
+        <button id="tab-game" class="tab-btn active">♟ Game</button>
+        <button id="tab-players" class="tab-btn">👥 Players / P2P</button>
+      </div>
+
+      <!-- Game Tab Content -->
+      <section id="panel-game" class="tab-panel">
+        <div class="opening-label" id="game-status">White to move</div>
+
+        <div class="move-list" id="move-list"></div>
+
+        <div class="nav-controls">
+          <button id="btn-flip" class="icon-btn" title="Flip Board">⇄</button>
+          <button id="btn-first" class="icon-btn" title="First Move">⏮</button>
+          <button id="btn-prev" class="icon-btn" title="Previous Move">◀</button>
+          <button id="btn-next" class="icon-btn" title="Next Move">▶</button>
+          <button id="btn-last" class="icon-btn" title="Latest Move">⏭</button>
+        </div>
+
+        <div class="action-controls">
+          <button id="btn-draw" class="action-btn">🤝 Draw</button>
+          <button id="btn-resign" class="action-btn danger">⚑ Resign</button>
+        </div>
+      </section>
+
+      <!-- Players / P2P Tab Content -->
+      <section id="panel-players" class="tab-panel hidden">
+        <div class="player-info-card">
+          <div class="info-row">
+            <span class="muted">You play as</span>
+            <strong id="my-color-label">Both (Local)</strong>
+          </div>
+          <div class="info-row">
+            <span class="muted">Connection</span>
+            <span id="conn-status" class="conn-status">Not connected</span>
+          </div>
+        </div>
+
+        <!-- Host P2P UI (mirrors blackjack.html manual WebRTC signaling) -->
+        <div id="host-ui" class="p2p-box hidden">
+          <h3>Host P2P Game</h3>
+          <p class="hint">1. Copy this Offer and send it to your opponent:</p>
+          <textarea id="offer-out" readonly placeholder="Generating offer..."></textarea>
+          <div class="btn-row">
+            <button id="copy-offer" class="small-btn">Copy Offer</button>
+          </div>
+          <p class="hint">2. Paste their Answer below:</p>
+          <textarea id="answer-in" placeholder="Paste Answer from opponent..."></textarea>
+          <div class="btn-row">
+            <button id="accept-answer" class="small-btn primary">Connect</button>
+          </div>
+        </div>
+
+        <!-- Join P2P UI -->
+        <div id="join-ui" class="p2p-box hidden">
+          <h3>Join P2P Game</h3>
+          <p class="hint">1. Paste the Offer you received from the host:</p>
+          <textarea id="offer-in" placeholder="Paste Offer from host..."></textarea>
+          <div class="btn-row">
+            <button id="create-answer" class="small-btn primary">Create Answer</button>
+          </div>
+          <p class="hint">2. Copy this Answer and send it back to the host:</p>
+          <textarea id="answer-out" readonly placeholder="Answer will appear here..."></textarea>
+          <div class="btn-row">
+            <button id="copy-answer" class="small-btn">Copy Answer</button>
+          </div>
+        </div>
+
+        <div id="p2p-idle-note" class="p2p-box">
+          <p class="hint">
+            Select <strong>Host P2P</strong> or <strong>Join P2P</strong> above to connect directly with another player via WebRTC — no server required.
+          </p>
+        </div>
+
+        <div id="draw-offer-banner" class="draw-banner hidden">
+          <span>Opponent offered a draw.</span>
+          <div class="btn-row">
+            <button id="btn-accept-draw" class="small-btn primary">Accept</button>
+            <button id="btn-decline-draw" class="small-btn">Decline</button>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Board Section -->
+    <section class="board-section">
+      <!-- Top Player Bar -->
+      <div class="player-bar" id="top-player-bar">
+        <div class="player-meta">
+          <div class="avatar" id="top-avatar">B</div>
+          <div class="player-text">
+            <div class="player-name-row">
+              <span class="player-name" id="top-name">Black</span>
+              <span class="player-rating" id="top-rating">600</span>
+            </div>
+            <div class="captured-row" id="top-captured"></div>
+          </div>
+        </div>
+        <div class="clock" id="top-clock">10:00</div>
+      </div>
+
+      <!-- Chessboard -->
+      <div class="board-wrap">
+        <div id="board" class="board" aria-label="Chessboard"></div>
+
+        <!-- Promotion Modal -->
+        <div id="promo-modal" class="promo-modal hidden">
+          <div class="promo-card">
+            <div class="promo-title">Promote pawn</div>
+            <div id="promo-choices" class="promo-choices"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Player Bar -->
+      <div class="player-bar" id="bottom-player-bar">
+        <div class="player-meta">
+          <div class="avatar light" id="bottom-avatar">W</div>
+          <div class="player-text">
+            <div class="player-name-row">
+              <span class="player-name" id="bottom-name">White</span>
+              <span class="player-rating" id="bottom-rating">600</span>
+            </div>
+            <div class="captured-row" id="bottom-captured"></div>
+          </div>
+        </div>
+        <div class="clock active" id="bottom-clock">10:00</div>
+      </div>
+    </section>
+  </main>
+
+  <!-- chess.js (global Chess constructor, works without a bundler or ES modules) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="pieces.js"></script>
+  <script src="p2p.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
