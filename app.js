@@ -15,7 +15,7 @@
   let historySnapshots = []; // [{ san, from, to, color, board, captured, inCheck }]
   let manualGameOver = false;
   let manualResultText = '';
-  let pendingPromo = null; // { from, to }
+  let pendingPromo = null; // { from, to }\n  let dragMoved = false;
 
   // Clocks (10:00 each)
   const INITIAL_TIME = 600;
@@ -334,7 +334,44 @@
 
     boardEl.innerHTML = html.join('');
     boardEl.querySelectorAll('.square').forEach((el) => {
-      el.onclick = () => onSquareClick(el.dataset.sq);
+      el.onclick = () => {
+        if (!dragMoved) onSquareClick(el.dataset.sq);
+        dragMoved = false;
+      };
+      el.ondragover = (e) => { if (canInteract()) e.preventDefault(); };
+      el.ondrop = (e) => {
+        e.preventDefault();
+        const from = e.dataTransfer.getData('text/chess-square');
+        const to = el.dataset.sq;
+        if (from && from !== to && canInteract()) {
+          selected = from;
+          legalTargets = chess.moves({ square: from, verbose: true });
+          const move = legalTargets.find((m) => m.to === to);
+          if (move) move.promotion ? openPromotionModal(from, to) : executeMove(from, to, null);
+          else onSquareClick(to);
+        }
+      };
+      const pieceEl = el.querySelector('.piece-svg');
+      if (pieceEl) {
+        pieceEl.setAttribute('draggable', 'true');
+        pieceEl.ondragstart = (e) => {
+          const sq = el.dataset.sq;
+          if (!canInteract() || !chess.get(sq) || chess.get(sq).color !== chess.turn()) {
+            e.preventDefault(); return;
+          }
+          dragMoved = true;
+          e.dataTransfer.setData('text/chess-square', sq);
+          e.dataTransfer.effectAllowed = 'move';
+          selected = sq;
+          legalTargets = chess.moves({ square: sq, verbose: true });
+          el.classList.add('drag-origin');
+          renderBoard();
+        };
+        pieceEl.ondragend = () => {
+          boardEl.querySelectorAll('.drag-origin').forEach((x) => x.classList.remove('drag-origin'));
+          setTimeout(() => { dragMoved = false; }, 0);
+        };
+      }
     });
   }
 
