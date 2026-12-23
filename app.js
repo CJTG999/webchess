@@ -534,7 +534,44 @@
   $('btn-local').onclick = () => setMode('local');
   $('btn-host').onclick = () => setMode('p2p-host');
   $('btn-join').onclick = () => setMode('p2p-join');
-  $('btn-new').onclick = () => resetGame(true);\n  $('btn-undo').onclick = () => {\n    if (!canInteract() || !chess.history().length) return;\n    chess.undo(); rebuildSnapshots(); viewIndex = historySnapshots.length - 1;\n    selected = null; legalTargets = []; render(); if (p2p.connected) sendState();\n  };\n  $('btn-copy-pgn').onclick = async () => {\n    const pgn = chess.pgn() || '[Game has no moves yet]';\n    try { await navigator.clipboard.writeText(pgn); $('btn-copy-pgn').textContent = 'Copied!';\n      setTimeout(() => $('btn-copy-pgn').textContent = 'Copy PGN', 1200); } catch { alert('Clipboard access unavailable.\\n\\n' + pgn); }\n  };\n  document.addEventListener('keydown', (e) => {\n    if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;\n    if (e.key === 'f' || e.key === 'F') { flipped = !flipped; render(); }\n    else if (e.key === 'ArrowLeft' && viewIndex >= 0) { viewIndex--; render(); }\n    else if (e.key === 'ArrowRight' && viewIndex < historySnapshots.length - 1) { viewIndex++; render(); }\n    else if (e.key === 'Escape') { selected = null; legalTargets = []; renderBoard(); }\n  });
+  $('btn-new').onclick = () => resetGame(true);
+  $('btn-undo').onclick = () => {
+    if (!canInteract() || !chess.history().length) return;
+    chess.undo();
+    rebuildSnapshots();
+    viewIndex = historySnapshots.length - 1;
+    selected = null;
+    legalTargets = [];
+    render();
+    if (p2p.connected) sendState();
+  };
+  $('btn-copy-pgn').onclick = async () => {
+    const pgn = chess.pgn() || '[Game has no moves yet]';
+    try {
+      await navigator.clipboard.writeText(pgn);
+      $('btn-copy-pgn').textContent = 'Copied!';
+      setTimeout(() => $('btn-copy-pgn').textContent = 'Copy PGN', 1200);
+    } catch {
+      alert('Clipboard access unavailable.\\n\\n' + pgn);
+    }
+  };
+  document.addEventListener('keydown', (e) => {
+    if (/INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.key === 'f' || e.key === 'F') {
+      flipped = !flipped;
+      render();
+    } else if (e.key === 'ArrowLeft' && viewIndex >= 0) {
+      viewIndex--;
+      render();
+    } else if (e.key === 'ArrowRight' && viewIndex < historySnapshots.length - 1) {
+      viewIndex++;
+      render();
+    } else if (e.key === 'Escape') {
+      selected = null;
+      legalTargets = [];
+      renderBoard();
+    }
+  });
 
   $('tab-game').onclick = () => switchTab('game');
   $('tab-players').onclick = () => switchTab('players');
