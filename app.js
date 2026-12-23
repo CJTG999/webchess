@@ -365,7 +365,6 @@
           selected = sq;
           legalTargets = chess.moves({ square: sq, verbose: true });
           el.classList.add('drag-origin');
-          renderBoard();
         };
         pieceEl.ondragend = () => {
           boardEl.querySelectorAll('.drag-origin').forEach((x) => x.classList.remove('drag-origin'));
