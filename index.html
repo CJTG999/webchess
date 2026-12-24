@@ -12,8 +12,32 @@
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- chess.js for full legal move validation, FEN, PGN, checkmate, stalemate, en passant, castling -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-  
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            roBg: '#121317',
+            roPanel: '#1f2126',
+            roCard: '#292c33',
+            roCardHover: '#32363f',
+            roBorder: 'rgba(255, 255, 255, 0.08)',
+            roBlue: '#3b82f6',
+            roAccent: '#4f8df5',
+            roLavender: '#b4a2f8',
+            roLavenderDark: '#927de0',
+          }
+        }
+      }
+    }
+  </script>
   <link rel="stylesheet" href="style.css">
+
 </head>
 <body class="flex flex-col">
   <!-- Whole-page ambient cosmic particles & smooth cursor spotlight -->
@@ -118,7 +142,9 @@
           <button id="leftTabSetup" type="button" class="ro-tab-btn py-1.5 text-[11px] font-bold text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1">
             <span>⚙</span> Setup
           </button>
-          <button id="leftTabOnline" type="button" class="ro-tab-btn py-1.5 text-[11px] font-bold text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1"><span>⇄</span> Online</button>
+          <button id="leftTabOnline" type="button" class="ro-tab-btn py-1.5 text-[11px] font-bold text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1">
+            <span>⇄</span> Online
+          </button>
         </div>
 
         <!-- Subtle status subtitle line (matches "Amar Opening" in RoChess) -->
@@ -484,17 +510,49 @@
             </div>
           </details>
         </div>
-        <!-- ONLINE P2P TAB -->
+
+        <!-- ONLINE P2P TAB (blackjack-style Host / Join flow) -->
         <div id="leftPaneOnline" class="hidden space-y-2.5">
           <div class="ro-inset p-3 space-y-2.5">
-            <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-lg bg-[#2c5bd4]/25 text-blue-300 flex items-center justify-center text-xs">⇄</span><div><div class="text-[11px] font-bold text-slate-100">Online P2P Chess</div><div class="text-[9.5px] text-slate-400">Direct connection · No game server</div></div></div>
-            <div class="grid grid-cols-2 gap-1.5"><button id="p2pHostBtn" type="button" class="py-1.5 rounded-xl bg-[#2f6fe4] hover:bg-[#3b7bf0] text-white text-[11px] font-bold">Host (White)</button><button id="p2pJoinBtn" type="button" class="py-1.5 rounded-xl ro-btn text-[11px] font-bold">Join (Black)</button></div>
-            <label class="block text-[10px] font-semibold text-slate-400">Your Offer / Answer</label><textarea id="p2pLocalSignal" rows="4" readonly class="w-full ro-input px-2.5 py-1.5 text-[10px] font-mono resize-y" placeholder="Create an Offer or Answer first…"></textarea>
-            <button id="p2pCopySignalBtn" type="button" class="w-full py-1.5 rounded-xl ro-btn text-[11px] font-bold">Copy Offer / Answer</button>
-            <label class="block text-[10px] font-semibold text-slate-400">Remote Offer / Answer</label><textarea id="p2pRemoteSignal" rows="4" class="w-full ro-input px-2.5 py-1.5 text-[10px] font-mono resize-y" placeholder="Paste the other player's signaling text here…"></textarea>
-            <button id="p2pConnectBtn" type="button" class="w-full py-1.5 rounded-xl bg-[#2f6fe4] hover:bg-[#3b7bf0] text-white text-[11px] font-bold">Connect / Create Answer</button>
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-[#2c5bd4]/25 text-blue-300 flex items-center justify-center text-xs">⇄</span>
+              <div>
+                <div class="text-[11px] font-bold text-slate-100">Online P2P Chess</div>
+                <div class="text-[9.5px] text-slate-400">Direct connection · No game server</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="p2pHostBtn" type="button" class="py-1.5 rounded-xl bg-[#2f6fe4] hover:bg-[#3b7bf0] text-white text-[11px] font-bold">Host (White)</button>
+              <button id="p2pJoinBtn" type="button" class="py-1.5 rounded-xl ro-btn text-[11px] font-bold">Join (Black)</button>
+            </div>
+
+            <!-- HOST UI -->
+            <div id="p2pHostUi" class="hidden space-y-2">
+              <p class="text-[10px] text-slate-400 leading-snug">1. Copy the <strong class="text-slate-200">Offer</strong> below and send it to the other player (any chat/app).</p>
+              <textarea id="p2pOfferOut" rows="4" readonly class="w-full ro-input px-2.5 py-1.5 text-[10px] font-mono resize-y" placeholder="Generating offer…"></textarea>
+              <button id="p2pCopyOfferBtn" type="button" class="w-full py-1.5 rounded-xl ro-btn text-[11px] font-bold">Copy Offer</button>
+              <p class="text-[10px] text-slate-400 leading-snug pt-1">2. Paste their <strong class="text-slate-200">Answer</strong> here:</p>
+              <textarea id="p2pAnswerIn" rows="4" class="w-full ro-input px-2.5 py-1.5 text-[10px] font-mono resize-y" placeholder="Paste Answer from other player…"></textarea>
+              <button id="p2pAcceptAnswerBtn" type="button" class="w-full py-1.5 rounded-xl bg-[#2f6fe4] hover:bg-[#3b7bf0] text-white text-[11px] font-bold">Connect</button>
+            </div>
+
+            <!-- JOIN UI -->
+            <div id="p2pJoinUi" class="hidden space-y-2">
+              <p class="text-[10px] text-slate-400 leading-snug">1. Paste the <strong class="text-slate-200">Offer</strong> you received:</p>
+              <textarea id="p2pOfferIn" rows="4" class="w-full ro-input px-2.5 py-1.5 text-[10px] font-mono resize-y" placeholder="Paste Offer from host…"></textarea>
+              <button id="p2pCreateAnswerBtn" type="button" class="w-full py-1.5 rounded-xl bg-[#2f6fe4] hover:bg-[#3b7bf0] text-white text-[11px] font-bold">Create Answer</button>
+              <p class="text-[10px] text-slate-400 leading-snug pt-1">2. Copy the <strong class="text-slate-200">Answer</strong> and send it back:</p>
+              <textarea id="p2pAnswerOut" rows="4" readonly class="w-full ro-input px-2.5 py-1.5 text-[10px] font-mono resize-y" placeholder="Answer will appear here…"></textarea>
+              <button id="p2pCopyAnswerBtn" type="button" class="w-full py-1.5 rounded-xl ro-btn text-[11px] font-bold">Copy Answer</button>
+            </div>
+
+            <div id="p2pIdleNote" class="text-[10px] text-slate-400 leading-snug">
+              Pick <strong class="text-slate-200">Host</strong> or <strong class="text-slate-200">Join</strong> to start. You will exchange one short code each (Offer, then Answer) — same idea as the Blackjack P2P flow.
+            </div>
+
             <div id="p2pStatus" class="text-[10px] text-slate-400 text-center">Not connected</div>
-            <p class="text-[10px] text-slate-400 leading-snug">Host: create Offer → send it to guest → paste their Answer and Connect. Guest: Join → paste host Offer → Connect / Create Answer → send your Answer back. Both players exchange the copied text manually.</p>
+            <button id="p2pDisconnectBtn" type="button" class="w-full py-1.5 rounded-xl ro-btn text-[11px] font-bold text-rose-300 hover:!bg-rose-500/15">Disconnect</button>
           </div>
         </div>
       </div>
@@ -570,6 +628,8 @@
   <!-- Inline Toast Message Box (replaces alert()) -->
   <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-2.5 rounded-full bg-[#24272f] border border-white/15 text-xs font-bold text-white shadow-2xl"></div>
 
+  
+  <script src="p2p.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
