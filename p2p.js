@@ -1,4 +1,4 @@
-/* Manual WebRTC P2P signaling (no server / no Vercel required), matching blackjack.html */
+/* Manual WebRTC P2P signaling (no server), matching blackjack.html */
 (function (global) {
   const ICE_CONFIG = {
     iceServers: [
@@ -56,7 +56,7 @@
       this.close();
       this.isHost = true;
       this.pc = new RTCPeerConnection(ICE_CONFIG);
-      const dc = this.pc.createDataChannel('rechess');
+      const dc = this.pc.createDataChannel('webchess');
       this._setupChannel(dc);
 
       this.pc.onicecandidate = (e) => {
