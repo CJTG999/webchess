@@ -1,122 +1,575 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#171a20" />
-  <title>ReChess — Online Chess</title>
-  <link rel="stylesheet" href="styles.css" />
+  <title>WebChess! — Gemini &amp; Stockfish Arena</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Plus Jakarta Sans (clean rounded geometric style matching RoChess!) & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- chess.js for full legal move validation, FEN, PGN, checkmate, stalemate, en passant, castling -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  
+  <link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="brand-badge">♜</div>
-      <span>ReChess</span>
-    </div>
-    <nav class="mode-bar" aria-label="Game mode">
-      <button id="btn-local" class="nav-btn active">Local Game</button>
-      <button id="btn-host" class="nav-btn">Host P2P</button>
-      <button id="btn-join" class="nav-btn">Join P2P</button>
-      <button id="btn-new" class="nav-btn new-game-btn">＋ New Game</button>
-    </nav>
-    <div class="top-status">
-      <span id="conn-dot" class="status-dot"></span>
-      <span id="mode-label">Local 2P</span>
+<body class="flex flex-col">
+  <!-- Whole-page ambient cosmic particles & smooth cursor spotlight -->
+  <canvas id="bgParticles" aria-hidden="true"></canvas>
+  <div id="cursorGlow" aria-hidden="true"></div>
+  <!-- Shared piece shading gradients (always present even if pawns are captured) -->
+  <svg width="0" height="0" class="absolute pointer-events-none" aria-hidden="true">
+    <defs>
+      <linearGradient id="wGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#ffffff"/>
+        <stop offset="68%" stop-color="#edf1f7"/>
+        <stop offset="100%" stop-color="#cfd8e6"/>
+      </linearGradient>
+      <linearGradient id="bGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#585d68"/>
+        <stop offset="55%" stop-color="#3c404a"/>
+        <stop offset="100%" stop-color="#282b33"/>
+      </linearGradient>
+    </defs>
+  </svg>
+
+  <!-- Top RoChess!-Style Navigation Bar -->
+  <header class="w-full sticky top-0 z-30 bg-[#121318]/90 backdrop-blur-md border-b border-white/[0.06]">
+    <div class="max-w-[1440px] mx-auto px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+
+      <!-- Left: WebChess! Brand Pill -->
+      <div class="flex items-center gap-2.5 flex-shrink-0">
+        <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#20232a] border border-white/[0.08] shadow-md">
+          <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-[#2d6ae5] to-[#1d4cb8] flex items-center justify-center shadow-inner">
+            <!-- Crisp white Rook badge icon matching RoChess! -->
+            <svg viewBox="0 0 24 24" class="w-4 h-4 fill-white" aria-hidden="true">
+              <path d="M5 4h3v2h2V4h4v2h2V4h3v4l-2 2v8l2 2v1H5v-1l2-2v-8L5 8V4z"/>
+            </svg>
+          </div>
+          <h1 class="text-sm sm:text-[15px] font-extrabold tracking-tight text-white leading-none pr-0.5">
+            WebChess<span class="text-[#4f8df5]">!</span>
+          </h1>
+        </div>
+      </div>
+
+      <!-- Center: Floating Icon Tool Strip (matching RoChess top pill bar) -->
+      <nav class="hidden md:flex items-center gap-1 px-2 py-1 ro-top-strip" aria-label="Quick tools">
+        <button type="button" id="stripTabGame" class="ro-strip-btn active" data-tooltip="Open Game Panel" data-tooltip-pos="bottom" aria-label="Open Game Panel">
+          <svg viewBox="0 0 24 24" class="w-4 h-4 fill-current"><path d="M12 2a3 3 0 0 0-3 3c0 1.2.7 2.2 1.7 2.7C9.1 8.8 8 10.6 8 12.6c0 1.6.7 3 1.8 3.9L7 21h10l-2.8-4.5c1.1-.9 1.8-2.3 1.8-3.9 0-2-1.1-3.8-2.7-4.9 1-.5 1.7-1.5 1.7-2.7a3 3 0 0 0-3-3z"/></svg>
+        </button>
+        <button type="button" id="stripFlipBtn" class="ro-strip-btn" data-tooltip="Flip Board" data-tooltip-pos="bottom" aria-label="Flip Board">
+          <svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-current" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg>
+        </button>
+        <button type="button" id="stripHintBtn" class="ro-strip-btn" data-tooltip="Get Stockfish Hint" data-tooltip-pos="bottom" aria-label="Get Stockfish Hint">
+          <svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-current" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2h6c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></svg>
+        </button>
+        <button type="button" id="stripThemeBtn" class="ro-strip-btn" data-tooltip="Cycle Board Theme" data-tooltip-pos="bottom" aria-label="Cycle Board Theme">
+          <svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-current" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+        </button>
+        <button type="button" id="stripThinkingBtn" class="ro-strip-btn" data-tooltip="View Gemini's Thinking" data-tooltip-pos="bottom" aria-label="View Gemini's Thinking">
+          <svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-current" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3z"/></svg>
+        </button>
+        <button type="button" id="stripLogBtn" class="ro-strip-btn" data-tooltip="Open Protocol Log" data-tooltip-pos="bottom" aria-label="Open Protocol Log">
+          <svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-current" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+        </button>
+        <button type="button" id="stripSetupBtn" class="ro-strip-btn" data-tooltip="API Key & Model Settings" data-tooltip-pos="bottom" aria-label="API Key & Model Settings">
+          <svg viewBox="0 0 24 24" class="w-4 h-4 fill-none stroke-current" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09c-.658.003-1.25.396-1.51 1z"/></svg>
+        </button>
+      </nav>
+
+      <!-- Right: Engine Status & Theme Toggle -->
+      <div class="flex items-center gap-2 flex-shrink-0">
+        <span id="engineBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold bg-[#22252c] border border-white/[0.08] text-slate-200">
+          <span id="engineDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="engineStatusText">Stockfish Ready</span>
+        </span>
+        <button id="sfxHeaderBtn" type="button" class="px-2.5 py-1.5 rounded-full text-[11px] font-semibold ro-btn" aria-label="Toggle sound effects">
+          🔊 SFX
+        </button>
+        <button id="themeToggleBtn" class="px-2.5 py-1.5 rounded-full text-[11px] font-semibold ro-btn">
+          Board: RoChess
+        </button>
+      </div>
     </div>
   </header>
 
-  <main class="layout">
-    <aside class="sidebar">
-      <div class="sidebar-heading"><span class="heading-mark">♟</span><span>GAME ROOM</span></div>
-      <div class="tabs">
-        <button id="tab-game" class="tab-btn active">Game</button>
-        <button id="tab-players" class="tab-btn">Players</button>
-      </div>
-      <div class="side-summary">
-        <div class="summary-icon">♜</div>
-        <div><strong>Classic Chess</strong><span>Standard rules · 10 min</span></div>
-      </div>
-      <div class="side-label">QUICK ACTIONS</div>
-      <button class="side-action" id="btn-flip"><span>⇄</span> Flip board <kbd>F</kbd></button>
-      <button class="side-action" id="btn-undo" title="Undo last move (local games)"><span>↶</span> Undo move</button>
-      <button class="side-action" id="btn-copy-pgn" title="Copy game notation"><span>▤</span> Copy PGN</button>
-      <div class="side-label">GAME RESULT</div>
-      <div class="result-card">
-        <span class="result-dot"></span>
-        <div><small>STATUS</small><strong id="game-status">White to move</strong></div>
-      </div>
-      <div class="sidebar-footer"><span class="live-dot"></span> Ready to play</div>
+  <!-- Main 2-Column RoChess! Arena (Unified Left Info/Game/Setup Panel + Hero Board) -->
+  <main class="arena-layout flex-1">
 
-      <section id="panel-players" class="tab-panel hidden">
-        <div class="player-info-card">
-          <div class="info-row"><span class="muted">You play as</span><strong id="my-color-label">Both (Local)</strong></div>
-          <div class="info-row"><span class="muted">Connection</span><span id="conn-status" class="conn-status">Not connected</span></div>
+    <!-- =================================================================== -->
+    <!-- LEFT SIDEBAR PANEL (RoChess Game / Setup / Thinking + Action Dock)  -->
+    <!-- =================================================================== -->
+    <aside class="arena-ui-panel ro-panel flex flex-col overflow-hidden">
+      <!-- Top Segmented Tabs -->
+      <div class="p-3 pb-2">
+        <div class="ro-tab-bar grid grid-cols-5 gap-0.5">
+          <div id="leftTabIndicator" class="ro-tab-indicator" style="transform: translateX(0%);"></div>
+          <button id="leftTabInfo" type="button" class="ro-tab-btn active py-1.5 text-[11px] font-bold flex items-center justify-center gap-1">
+            <span class="text-[#4f8df5]">ℹ</span> Info
+          </button>
+          <button id="leftTabGame" type="button" class="ro-tab-btn py-1.5 text-[11px] font-bold text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1">
+            <span>♟</span> Game
+          </button>
+          <button id="leftTabTimer" type="button" class="ro-tab-btn py-1.5 text-[11px] font-bold text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1">
+            <span>⏱</span> Timer
+          </button>
+          <button id="leftTabSetup" type="button" class="ro-tab-btn py-1.5 text-[11px] font-bold text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1">
+            <span>⚙</span> Setup
+          </button>
+          <button id="leftTabOnline" type="button" class="ro-tab-btn py-1.5 text-[11px] font-bold text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1"><span>⇄</span> Online</button>
         </div>
-        <div id="host-ui" class="p2p-box hidden">
-          <h3>Host P2P Game</h3>
-          <p class="hint">1. Copy this Offer and send it to your opponent:</p>
-          <textarea id="offer-out" readonly placeholder="Generating offer..."></textarea>
-          <div class="btn-row"><button id="copy-offer" class="small-btn">Copy Offer</button></div>
-          <p class="hint">2. Paste their Answer below:</p>
-          <textarea id="answer-in" placeholder="Paste Answer from opponent..."></textarea>
-          <div class="btn-row"><button id="accept-answer" class="small-btn primary">Connect</button></div>
+
+        <!-- Subtle status subtitle line (matches "Amar Opening" in RoChess) -->
+        <div class="mt-2.5 px-1 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="turnIndicatorDot" class="w-2.5 h-2.5 rounded-full bg-white border border-slate-500 flex-shrink-0"></span>
+            <span id="gameStatusText" class="text-[12px] font-semibold text-slate-300 truncate">White to move</span>
+          </div>
+          <span id="evalDepthBadge" class="text-[10px] font-mono text-slate-400 flex-shrink-0">depth —</span>
         </div>
-        <div id="join-ui" class="p2p-box hidden">
-          <h3>Join P2P Game</h3>
-          <p class="hint">1. Paste the Offer you received from the host:</p>
-          <textarea id="offer-in" placeholder="Paste Offer from host..."></textarea>
-          <div class="btn-row"><button id="create-answer" class="small-btn primary">Create Answer</button></div>
-          <p class="hint">2. Copy this Answer and send it back to the host:</p>
-          <textarea id="answer-out" readonly placeholder="Answer will appear here..."></textarea>
-          <div class="btn-row"><button id="copy-answer" class="small-btn">Copy Answer</button></div>
+      </div>
+
+      <!-- Scrollable Inner Content -->
+      <div class="flex-1 overflow-y-auto custom-scroll px-3 pb-3 space-y-2.5">
+
+        <!-- INFO TAB CONTENT (Players, Live Turn Pills & PGN Move History) -->
+        <div id="leftPaneInfo" class="flex flex-col gap-2.5 h-full">
+          <!-- Top Turn Pill + Mini Eval -->
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <div class="ro-inset px-3 py-2 flex items-center justify-center gap-1.5 text-[11px] font-bold text-slate-200 flex-shrink-0">
+              <span class="opacity-75">Eval</span>
+              <span id="topEvalMini" class="font-mono text-white">0.0</span>
+            </div>
+            <div id="topTurnPill" class="flex-1 rounded-xl px-3 py-2 flex items-center justify-between ro-pill-inactive transition-all duration-200">
+              <span class="text-[10px] font-bold uppercase tracking-wider opacity-75">Top</span>
+              <span id="topTurnLabel" class="font-mono text-xs font-extrabold tracking-tight">WAIT</span>
+            </div>
+          </div>
+
+          <!-- Unified Players + PGN Card -->
+          <div class="ro-inset flex-1 flex flex-col overflow-hidden p-3 gap-2.5 min-h-[300px]">
+            <!-- Top Player Row -->
+            <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07] flex-shrink-0">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div id="topAvatar" class="w-10 h-10 rounded-xl bg-[#2c5bd4]/25 border border-[#4f8df5]/35 flex items-center justify-center text-base shadow-inner flex-shrink-0">🤖</div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span id="topPlayerName" class="text-xs font-bold text-white truncate">Gemini 3.5 Flash Lite</span>
+                    <span id="topThinking" class="hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-[#2c5bd4]/35 text-blue-200 animate-pulse-soft flex-shrink-0">Thinking…</span>
+                  </div>
+                  <div id="topCaptured" class="flex items-center gap-0.5 text-xs min-h-[16px] text-slate-300 mt-0.5"></div>
+                </div>
+              </div>
+              <div id="topMaterialBadge" class="text-xs font-mono font-extrabold text-emerald-400 flex-shrink-0"></div>
+            </div>
+
+            <!-- Move History (PGN) -->
+            <div class="flex-1 flex flex-col min-h-0">
+              <div class="flex items-center justify-between mb-1.5 px-0.5 flex-shrink-0">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Moves (PGN)</span>
+                <button id="copyPgnBtn" class="text-[10px] font-bold px-2.5 py-0.5 rounded-full ro-btn">
+                  Copy PGN
+                </button>
+              </div>
+              <div id="moveHistory" class="custom-scroll overflow-y-auto flex-1 pr-1 text-[12px] font-mono space-y-1">
+                <div class="text-slate-500 text-[11px] italic py-8 text-center">No moves played yet.</div>
+              </div>
+            </div>
+
+            <!-- Bottom Player Row -->
+            <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-white/[0.07] flex-shrink-0">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div id="bottomAvatar" class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center text-base shadow-inner flex-shrink-0">👤</div>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span id="bottomPlayerName" class="text-xs font-bold text-white truncate">You (White)</span>
+                    <span id="bottomThinking" class="hidden text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 animate-pulse-soft flex-shrink-0">Thinking…</span>
+                  </div>
+                  <div id="bottomCaptured" class="flex items-center gap-0.5 text-xs min-h-[16px] text-slate-300 mt-0.5"></div>
+                </div>
+              </div>
+              <div id="bottomMaterialBadge" class="text-xs font-mono font-extrabold text-emerald-400 flex-shrink-0"></div>
+            </div>
+          </div>
+
+          <!-- Bottom Turn Pill -->
+          <div class="flex-shrink-0">
+            <div id="bottomTurnPill" class="w-full rounded-xl px-3.5 py-2 flex items-center justify-between ro-pill-active transition-all duration-200">
+              <span class="text-[10px] font-bold uppercase tracking-wider opacity-75">Bottom</span>
+              <span id="bottomTurnLabel" class="font-mono text-xs font-extrabold tracking-tight">YOUR TURN</span>
+            </div>
+          </div>
         </div>
-        <div id="p2p-idle-note" class="p2p-box">
-          <p class="hint">Choose <strong>Host P2P</strong> or <strong>Join P2P</strong> above to connect directly with another player via WebRTC — no server required.</p>
+
+        <!-- GAME TAB CONTENT -->
+        <div id="leftPaneGame" class="hidden space-y-2.5">
+          <!-- Opponent Mode Cards (styled like RoChess task rows) -->
+          <div class="ro-inset p-2.5 space-y-2">
+            <div class="flex items-center justify-between px-0.5">
+              <span class="text-[11px] font-bold text-slate-200">Match Mode</span>
+              <span class="text-[10px] text-slate-400">Select opponent</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button data-mode="gemini" class="mode-btn px-1.5 py-2 rounded-xl text-[11px] font-bold border transition bg-[#2c5bd4]/30 border-[#4f8df5]/70 text-blue-100">
+                vs Gemini
+              </button>
+              <button data-mode="stockfish" class="mode-btn px-1.5 py-2 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-300 hover:bg-[#242730]">
+                vs Stockfish
+              </button>
+              <button data-mode="arena" class="mode-btn px-1.5 py-2 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-300 hover:bg-[#242730]">
+                SF vs Gemini
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 pt-0.5">
+              <div>
+                <label class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">Your Color</label>
+                <select id="playerColorSelect" class="w-full ro-input px-2 py-1.5 text-[11px] font-semibold">
+                  <option value="w">Play as White</option>
+                  <option value="b">Play as Black</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">Stockfish Depth</label>
+                <select id="stockfishDepthSelect" class="w-full ro-input px-2 py-1.5 text-[11px] font-semibold">
+                  <option value="1">Depth 1 (Beginner)</option>
+                  <option value="2">Depth 2 (Casual)</option>
+                  <option value="3" selected>Depth 3 (Club)</option>
+                  <option value="6">Depth 6 (Strong)</option>
+                  <option value="10">Depth 10 (Master)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- AI Commentary & Hint Banner (styled like RoChess task row) -->
+          <div class="ro-inset p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-slate-100 flex items-center gap-1.5">
+                <span class="w-5 h-5 rounded-md bg-blue-500/20 text-[#60a5fa] flex items-center justify-center text-[11px]">✨</span>
+                Commentary
+              </span>
+              <span id="evalReadoutPill" class="font-mono text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#1a1c22] border border-white/[0.08] text-slate-200">
+                Eval: 0.00
+              </span>
+            </div>
+            <p id="aiThoughtText" class="text-[11.5px] text-slate-300 leading-relaxed min-h-[32px]">
+              Make your first move or ask Stockfish for a hint. When Gemini plays, its brief tactical thought appears here.
+            </p>
+            <div id="hintBanner" class="hidden pt-2 border-t border-white/[0.07] flex items-center justify-between text-[11px]">
+              <span class="text-amber-300 font-semibold">💡 Best: <strong id="hintMoveText" class="font-mono"></strong></span>
+              <button id="clearHintBtn" class="text-[10px] text-slate-400 hover:text-white font-semibold">Dismiss</button>
+            </div>
+          </div>
+
+          <!-- Dedicated Gemini's Thinking & Ideas Box -->
+          <div id="thinkingCardAnchor" class="ro-inset p-3 border border-[#4f8df5]/25 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-bold text-blue-100 flex items-center gap-1.5">
+                <span class="w-5 h-5 rounded-md bg-[#2c5bd4]/30 text-blue-300 flex items-center justify-center text-[10px]">🧠</span>
+                Gemini's Thinking
+              </span>
+              <span id="geminiThinkingBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-[#1a1c22] border border-white/[0.08] text-slate-300">
+                <span id="geminiThinkingDot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
+                <span id="geminiThinkingStatus">Idle</span>
+              </span>
+            </div>
+
+            <div class="flex items-center justify-between gap-2">
+              <div class="inline-flex rounded-full bg-[#17191e] border border-white/[0.07] p-0.5">
+                <button id="thinkingTabLatest" type="button" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#2c5bd4]/35 text-blue-100 border border-[#4f8df5]/50 transition">
+                  Latest
+                </button>
+                <button id="thinkingTabAll" type="button" class="px-2 py-0.5 rounded-full text-[10px] font-bold text-slate-400 hover:text-slate-200 border border-transparent transition">
+                  History (<span id="thinkingHistoryCount">0</span>)
+                </button>
+              </div>
+              <button id="clearThinkingBtn" type="button" class="text-[10px] font-semibold text-slate-400 hover:text-rose-300 transition">Clear</button>
+            </div>
+
+            <!-- Live Analyzing Indicator -->
+            <div id="geminiAnalyzingState" class="hidden rounded-xl bg-blue-950/45 border border-[#4f8df5]/35 p-2.5">
+              <div class="flex items-center gap-2 text-[11px] font-medium text-blue-100">
+                <span class="w-2 h-2 rounded-full bg-[#60a5fa] animate-pulse-soft flex-shrink-0"></span>
+                <span>Gemini is studying the board… evaluating candidate moves and plans.</span>
+              </div>
+            </div>
+
+            <!-- Thoughts Display Area -->
+            <div id="geminiThinkingContent" class="custom-scroll max-h-56 overflow-y-auto space-y-2">
+              <div class="rounded-xl bg-[#181a20] border border-white/[0.06] p-2.5 text-[11px] text-slate-400 leading-relaxed">
+                Gemini's conversational thoughts, candidate moves, key ideas, and next plan will appear here during and after every move.
+              </div>
+            </div>
+          </div>
         </div>
-        <div id="draw-offer-banner" class="draw-banner hidden">
-          <span>Opponent offered a draw.</span>
-          <div class="btn-row"><button id="btn-accept-draw" class="small-btn primary">Accept</button><button id="btn-decline-draw" class="small-btn">Decline</button></div>
+
+        <!-- TIMER TAB CONTENT (Presets, Custom Time Control & Live Clock Toggle) -->
+        <div id="leftPaneTimer" class="hidden space-y-2.5">
+          <!-- Enable / Status Card -->
+          <div class="ro-inset p-3 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-[#2c5bd4]/25 text-blue-300 flex items-center justify-center text-xs">⏱</span>
+                <div>
+                  <div class="text-[11.5px] font-bold text-white leading-tight">Chess Clock</div>
+                  <div id="timerStatusSubtitle" class="text-[10px] text-slate-400">Off — Unlimited time</div>
+                </div>
+              </div>
+              <button id="timerToggleBtn" type="button" class="px-3 py-1 rounded-full text-[10.5px] font-bold border transition bg-[#1b1d23] border-white/10 text-slate-300 hover:bg-[#252932]">
+                Off
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <div class="rounded-xl bg-[#181a20] border border-white/[0.06] px-2.5 py-2 flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">White</span>
+                <span id="timerWhitePreview" class="font-mono text-xs font-extrabold text-white tabular-nums">--:--</span>
+              </div>
+              <div class="rounded-xl bg-[#181a20] border border-white/[0.06] px-2.5 py-2 flex items-center justify-between">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Black</span>
+                <span id="timerBlackPreview" class="font-mono text-xs font-extrabold text-white tabular-nums">--:--</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Presets Card -->
+          <div class="ro-inset p-3 space-y-2.5">
+            <div class="flex items-center justify-between px-0.5">
+              <span class="text-[11px] font-bold text-slate-100">Time Presets</span>
+              <span class="text-[9.5px] text-slate-400">min + inc</span>
+            </div>
+
+            <div class="space-y-2">
+              <div>
+                <div class="text-[9px] font-bold uppercase tracking-wider text-amber-300/90 mb-1">Bullet</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button type="button" data-min="1" data-inc="0" class="timer-preset-btn py-1.5 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-200 hover:bg-[#252932]">1 min</button>
+                  <button type="button" data-min="1" data-inc="1" class="timer-preset-btn py-1.5 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-200 hover:bg-[#252932]">1+1</button>
+                  <button type="button" data-min="2" data-inc="1" class="timer-preset-btn py-1.5 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-200 hover:bg-[#252932]">2+1</button>
+                </div>
+              </div>
+
+              <div>
+                <div class="text-[9px] font-bold uppercase tracking-wider text-sky-300/90 mb-1">Blitz</div>
+                <div class="grid grid-cols-4 gap-1.5">
+                  <button type="button" data-min="3" data-inc="0" class="timer-preset-btn py-1.5 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-200 hover:bg-[#252932]">3</button>
+                  <button type="button" data-min="3" data-inc="2" class="timer-preset-btn py-1.5 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-200 hover:bg-[#252932]">3+2</button>
+                  <button type="button" data-min="5" data-inc="0" class="timer-preset-btn py-1.5 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-200 hover:bg-[#252932]">5</button>
+                  <button type="button" data-min="5" data-inc="3" class="timer-preset-btn py-1.5 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-200 hover:bg-[#252932]">5+3</button>
+                </div>
+              </div>
+
+              <div>
+                <div class="text-[9px] font-bold uppercase tracking-wider text-emerald-300/90 mb-1">Rapid</div>
+                <div class="grid grid-cols-3 gap-1.5">
+                  <button type="button" data-min="10" data-inc="0" class="timer-preset-btn py-1.5 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-200 hover:bg-[#252932]">10</button>
+                  <button type="button" data-min="15" data-inc="10" class="timer-preset-btn py-1.5 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-200 hover:bg-[#252932]">15+10</button>
+                  <button type="button" data-min="30" data-inc="0" class="timer-preset-btn py-1.5 rounded-xl text-[11px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-200 hover:bg-[#252932]">30</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Custom Time Control -->
+          <div class="ro-inset p-3 space-y-2">
+            <div class="text-[11px] font-bold text-slate-100">Custom Control</div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="customMinInput" class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">Minutes</label>
+                <input id="customMinInput" type="number" min="1" max="180" value="5" class="w-full ro-input px-2.5 py-1.5 text-[11px] font-mono tabular-nums" />
+              </div>
+              <div>
+                <label for="customIncInput" class="block text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1">Increment (s)</label>
+                <input id="customIncInput" type="number" min="0" max="60" value="0" class="w-full ro-input px-2.5 py-1.5 text-[11px] font-mono tabular-nums" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 pt-0.5">
+              <button id="applyCustomTimerBtn" type="button" class="py-1.5 rounded-xl bg-[#2f6fe4] hover:bg-[#3b7bf0] text-white text-[11px] font-bold transition">
+                Apply
+              </button>
+              <button id="resetTimerBtn" type="button" class="py-1.5 rounded-xl ro-btn text-[11px] font-bold">
+                Reset Clocks
+              </button>
+            </div>
+          </div>
         </div>
-      </section>
+
+        <!-- SETUP TAB CONTENT (API Key, Model Override, Protocol Log) -->
+        <div id="leftPaneSetup" class="hidden space-y-2.5">
+          <!-- Sound Effects (SFX) Card -->
+          <div class="ro-inset p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="w-6 h-6 rounded-lg bg-[#2c5bd4]/25 text-blue-300 flex items-center justify-center text-xs">🔊</span>
+                <div>
+                  <div class="text-[11px] font-bold text-slate-100 leading-tight">Sound Effects</div>
+                  <div id="sfxStatusText" class="text-[9.5px] text-slate-400">On · RoChess Pop</div>
+                </div>
+              </div>
+              <button id="sfxToggleBtn" type="button" class="px-3 py-1 rounded-full text-[10px] font-bold border transition bg-[#2c5bd4]/35 border-[#4f8df5]/70 text-blue-100">
+                On
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button type="button" data-sfx="rochess" class="sfx-preset-btn py-1.5 rounded-xl text-[10.5px] font-bold border transition bg-[#2c5bd4]/35 border-[#4f8df5]/70 text-blue-100">RoChess Pop</button>
+              <button type="button" data-sfx="wood" class="sfx-preset-btn py-1.5 rounded-xl text-[10.5px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-300 hover:bg-[#252932]">Classic Wood</button>
+              <button type="button" data-sfx="modern" class="sfx-preset-btn py-1.5 rounded-xl text-[10.5px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-300 hover:bg-[#252932]">Crisp Modern</button>
+              <button type="button" data-sfx="retro" class="sfx-preset-btn py-1.5 rounded-xl text-[10.5px] font-bold border transition bg-[#1b1d23] border-white/[0.08] text-slate-300 hover:bg-[#252932]">Retro 8-Bit</button>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <input id="sfxVolumeSlider" type="range" min="0" max="100" value="70" class="flex-1 accent-[#4f8df5] h-1.5 bg-[#17191e] rounded-full cursor-pointer" aria-label="SFX volume" />
+              <button id="sfxPreviewBtn" type="button" class="px-2.5 py-1 rounded-full ro-btn text-[10px] font-bold flex-shrink-0">Test</button>
+            </div>
+          </div>
+          <!-- Gemini API Key Card -->
+          <div class="ro-inset p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="geminiApiKeyInput" class="text-[11px] font-bold text-slate-100">Gemini API Key</label>
+              <span id="apiKeyStatusBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                <span id="apiKeyStatusDot" class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                <span id="apiKeyStatusText">No Key — Set Key</span>
+              </span>
+            </div>
+            <div class="relative">
+              <input id="geminiApiKeyInput" type="password" placeholder="Paste Gemini API key (AIza...)" autocomplete="off" class="w-full ro-input pl-2.5 pr-8 py-1.5 text-[11px] font-mono placeholder-slate-500" />
+              <button id="toggleApiKeyBtn" type="button" title="Show/Hide API key" class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs transition" aria-label="Toggle API key visibility">
+                👁
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="saveApiKeyBtn" type="button" class="py-1.5 rounded-xl bg-[#2f6fe4] hover:bg-[#3b7bf0] text-white text-[11px] font-bold transition">
+                Save Key
+              </button>
+              <button id="clearApiKeyBtn" type="button" class="py-1.5 rounded-xl ro-btn text-[11px] font-bold">
+                Clear
+              </button>
+            </div>
+            <p class="text-[10px] text-slate-400 leading-snug">
+              Stored locally in your browser (<code class="text-slate-300">localStorage</code>) only — never sent anywhere except Google's Gemini API.
+            </p>
+          </div>
+
+          <!-- Collapsible Gemini Model Override -->
+          <details class="ro-inset p-3 group" open>
+            <summary class="text-[11px] font-bold text-slate-200 cursor-pointer select-none flex items-center justify-between">
+              <span>Gemini Model Settings</span>
+              <span class="text-[10px] text-slate-400 group-open:rotate-180 transition-transform">▼</span>
+            </summary>
+            <div class="mt-2.5 pt-2.5 border-t border-white/[0.07] space-y-1.5">
+              <label class="block text-[10px] font-semibold text-slate-400">Target Model Name (optional override)</label>
+              <input id="geminiModelInput" type="text" value="gemini-3-flash-preview" class="w-full ro-input px-2.5 py-1.5 text-[11px] font-mono" />
+              <p class="text-[10px] text-slate-400 leading-snug">UI configured for Gemini 3.5 Flash Lite protocol. Uses <code class="text-slate-300">gemini-3-flash-preview</code> by default in Canvas runtime for compatibility.</p>
+            </div>
+          </details>
+
+          <!-- Collapsible AI Debug & Protocol Log -->
+          <details id="protocolDrawer" class="ro-inset overflow-hidden group">
+            <summary class="px-3 py-2.5 cursor-pointer select-none flex items-center justify-between hover:bg-white/[0.04] transition">
+              <span class="text-[11px] font-bold text-slate-200 flex items-center gap-1.5">
+                <span>⌘</span> Protocol Log
+                <span id="logCountBadge" class="text-[10px] px-1.5 py-0.2 rounded-full bg-[#17191e] text-slate-300 font-mono">0</span>
+              </span>
+              <span class="text-[10px] text-slate-400 group-open:rotate-180 transition-transform">▼</span>
+            </summary>
+            <div class="border-t border-white/[0.07] p-2.5 bg-[#16181d]">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[9.5px] text-slate-400">FEN, legal moves &amp; JSON</span>
+                <button id="clearLogBtn" class="text-[10px] font-semibold text-slate-400 hover:text-rose-300 transition">Clear</button>
+              </div>
+              <div id="protocolLog" class="custom-scroll max-h-48 overflow-y-auto space-y-2 text-[10px] font-mono">
+                <div class="text-slate-500 italic">Waiting for first AI turn…</div>
+              </div>
+            </div>
+          </details>
+        </div>
+        <!-- ONLINE P2P TAB -->
+        <div id="leftPaneOnline" class="hidden space-y-2.5">
+          <div class="ro-inset p-3 space-y-2.5">
+            <div class="flex items-center gap-2"><span class="w-6 h-6 rounded-lg bg-[#2c5bd4]/25 text-blue-300 flex items-center justify-center text-xs">⇄</span><div><div class="text-[11px] font-bold text-slate-100">Online P2P Chess</div><div class="text-[9.5px] text-slate-400">Direct connection · No game server</div></div></div>
+            <div class="grid grid-cols-2 gap-1.5"><button id="p2pHostBtn" type="button" class="py-1.5 rounded-xl bg-[#2f6fe4] hover:bg-[#3b7bf0] text-white text-[11px] font-bold">Host (White)</button><button id="p2pJoinBtn" type="button" class="py-1.5 rounded-xl ro-btn text-[11px] font-bold">Join (Black)</button></div>
+            <label class="block text-[10px] font-semibold text-slate-400">Your Offer / Answer</label><textarea id="p2pLocalSignal" rows="4" readonly class="w-full ro-input px-2.5 py-1.5 text-[10px] font-mono resize-y" placeholder="Create an Offer or Answer first…"></textarea>
+            <button id="p2pCopySignalBtn" type="button" class="w-full py-1.5 rounded-xl ro-btn text-[11px] font-bold">Copy Offer / Answer</button>
+            <label class="block text-[10px] font-semibold text-slate-400">Remote Offer / Answer</label><textarea id="p2pRemoteSignal" rows="4" class="w-full ro-input px-2.5 py-1.5 text-[10px] font-mono resize-y" placeholder="Paste the other player's signaling text here…"></textarea>
+            <button id="p2pConnectBtn" type="button" class="w-full py-1.5 rounded-xl bg-[#2f6fe4] hover:bg-[#3b7bf0] text-white text-[11px] font-bold">Connect / Create Answer</button>
+            <div id="p2pStatus" class="text-[10px] text-slate-400 text-center">Not connected</div>
+            <p class="text-[10px] text-slate-400 leading-snug">Host: create Offer → send it to guest → paste their Answer and Connect. Guest: Join → paste host Offer → Connect / Create Answer → send your Answer back. Both players exchange the copied text manually.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Action Dock (exact RoChess bottom row vibe!) -->
+      <div class="p-3 pt-2 border-t border-white/[0.06] bg-[#1b1d22]/85 space-y-2">
+        <!-- Row of circular icon buttons -->
+        <div class="grid grid-cols-5 gap-1.5">
+          <button id="undoBtn" class="ro-icon-btn h-9 w-full text-sm font-bold" data-tooltip="Undo Move" data-tooltip-pos="top" aria-label="Undo Move">↶</button>
+          <button id="flipBtn" class="ro-icon-btn h-9 w-full text-sm font-bold" data-tooltip="Flip Board" data-tooltip-pos="top" aria-label="Flip Board">⇅</button>
+          <button id="hintBtn" class="ro-icon-btn h-9 w-full text-sm" data-tooltip="Stockfish Hint" data-tooltip-pos="top" aria-label="Stockfish Hint">💡</button>
+          <button id="quickLogBtn" type="button" class="ro-icon-btn h-9 w-full text-xs font-mono font-bold" data-tooltip="Protocol Log" data-tooltip-pos="top" aria-label="Protocol Log">&gt;_</button>
+          <button id="quickSetupBtn" type="button" class="ro-icon-btn h-9 w-full text-sm" data-tooltip="API Key & Setup" data-tooltip-pos="top" aria-label="API Key & Setup">🔑</button>
+        </div>
+        <!-- Two wide pill buttons matching RoChess "Draw" and "Resign" -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="newGameBtn" class="ro-btn rounded-full py-2 px-3 text-xs font-bold flex items-center justify-center gap-1.5">
+            <span>＋</span> New Game
+          </button>
+          <button id="resignBtn" class="ro-btn rounded-full py-2 px-3 text-xs font-bold flex items-center justify-center gap-1.5 hover:!bg-rose-500/20 hover:!border-rose-400/40 hover:!text-rose-200">
+            <span>⚐</span> Resign
+          </button>
+        </div>
+      </div>
     </aside>
 
-    <section class="board-section">
-      <div class="board-kicker"><span>♟</span> STANDARD CHESS <span class="board-kicker-line"></span><span class="board-round">10:00 + 0</span></div>
-      <div class="board-wrap">
-        <div id="board" class="board" aria-label="Chessboard"></div>
-        <div id="promo-modal" class="promo-modal hidden">
-          <div class="promo-card"><div class="promo-title">Promote pawn</div><div id="promo-choices" class="promo-choices"></div></div>
+    <!-- =================================================================== -->
+    <!-- CENTER COLUMN: Hero RoChess! Board + Sleek Eval Bar                 -->
+    <!-- =================================================================== -->
+    <section class="flex items-center justify-center flex-shrink-0">
+      <div class="arena-board-wrap">
+
+        <!-- Vertical Stockfish Evaluation Bar -->
+        <div class="arena-eval-bar rounded-full overflow-hidden bg-[#1b1d23] border border-white/[0.1] flex flex-col relative shadow-inner" title="Stockfish Evaluation (White's perspective)">
+          <div id="evalTopBlack" class="w-full bg-[#17191f] flex-1 transition-all duration-300"></div>
+          <div id="evalBottomWhite" class="w-full bg-[#eef2f7] eval-bar-fill" style="height: 50%;"></div>
+          <div id="evalBarLabel" class="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center font-mono text-[8px] font-extrabold py-0.5 bg-[#0f1116]/85 text-white pointer-events-none leading-tight">
+            0.0
+          </div>
+        </div>
+
+        <!-- Chessboard Container with ambient aura -->
+        <div id="boardAura" class="arena-board-square ro-board-aura"><div class="w-full h-full ro-board-frame relative">
+          <div id="board" class="grid grid-cols-8 w-full aspect-square"></div>
+
+          <!-- Game Over Overlay -->
+          <div id="gameOverOverlay" class="hidden absolute inset-0 bg-[#0f1117]/75 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+            <div class="ro-panel p-6 max-w-xs w-full text-center modal-pop-in border-white/15">
+              <div id="gameOverIcon" class="text-4xl mb-2">🏆</div>
+              <h2 id="gameOverTitle" class="text-lg font-extrabold text-white tracking-tight">Game Over</h2>
+              <p id="gameOverReason" class="text-xs text-slate-300 mt-1 mb-5">Checkmate</p>
+              <div class="flex gap-2 justify-center">
+                <button id="overlayNewGameBtn" class="px-4 py-2 rounded-full bg-[#2f6fe4] hover:bg-[#3b7bf0] text-white text-xs font-bold shadow-lg shadow-blue-900/40 transition">New Game</button>
+                <button id="overlayCloseBtn" class="px-4 py-2 rounded-full ro-btn text-xs font-bold">View Board</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Pawn Promotion Modal -->
+          <div id="promotionModal" class="hidden absolute inset-0 bg-[#0f1117]/72 backdrop-blur-sm flex items-center justify-center z-40">
+            <div class="ro-panel p-4 modal-pop-in border-white/15">
+              <p class="text-xs font-bold text-slate-200 text-center mb-3">Choose promotion piece</p>
+              <div id="promotionChoices" class="flex items-center gap-2"></div>
+            </div>
+          </div>
+        </div>
         </div>
       </div>
-      <div class="board-footer"><span>Drag pieces or click a piece and destination</span><span class="board-shortcuts">F · Flip board</span></div>
     </section>
 
-    <aside id="panel-game" class="game-rail tab-panel">
-      <div class="rail-heading"><span>PLAYERS</span><span class="rail-menu">•••</span></div>
-      <div class="player-card" id="top-player-bar">
-        <div class="player-meta"><div class="avatar" id="top-avatar">B</div><div class="player-text"><div class="player-name-row"><span class="player-name" id="top-name">Black</span><span class="player-rating" id="top-rating">600</span></div><div class="player-subtitle">Opponent <span class="captured-row" id="top-captured"></span></div></div></div>
-        <div class="clock" id="top-clock">10:00</div>
-      </div>
-      <div class="moves-heading"><span>MOVE HISTORY</span><span class="moves-live"><i></i> LIVE</span></div>
-      <div class="move-list" id="move-list"></div>
-      <div class="nav-controls">
-        <button id="btn-first" class="icon-btn" title="First Move">|◀</button>
-        <button id="btn-prev" class="icon-btn" title="Previous Move">◀</button>
-        <button id="btn-next" class="icon-btn" title="Next Move">▶</button>
-        <button id="btn-last" class="icon-btn" title="Latest Move">▶|</button>
-      </div>
-      <div class="player-card current-player" id="bottom-player-bar">
-        <div class="player-meta"><div class="avatar light" id="bottom-avatar">W</div><div class="player-text"><div class="player-name-row"><span class="player-name" id="bottom-name">White</span><span class="player-rating" id="bottom-rating">600</span></div><div class="player-subtitle">You <span class="captured-row" id="bottom-captured"></span></div></div></div>
-        <div class="clock active" id="bottom-clock">10:00</div>
-      </div>
-      <div class="action-controls"><button id="btn-draw" class="action-btn">♧ Offer draw</button><button id="btn-resign" class="action-btn danger">⚑ Resign</button></div>
-      <div class="rail-footnote">ReChess · Offline &amp; peer-to-peer</div>
-    </aside>
   </main>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-  <script src="pieces.js"></script>
-  <script src="p2p.js"></script>
+  <!-- Inline Toast Message Box (replaces alert()) -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-2.5 rounded-full bg-[#24272f] border border-white/15 text-xs font-bold text-white shadow-2xl"></div>
+
   <script src="app.js"></script>
 </body>
 </html>
