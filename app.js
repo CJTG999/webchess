@@ -1,3 +1,28 @@
+// Tailwind runtime config extracted from source HTML
+<script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            roBg: '#121317',
+            roPanel: '#1f2126',
+            roCard: '#292c33',
+            roCardHover: '#32363f',
+            roBorder: 'rgba(255, 255, 255, 0.08)',
+            roBlue: '#3b82f6',
+            roAccent: '#4f8df5',
+            roLavender: '#b4a2f8',
+            roLavenderDark: '#927de0',
+          }
+        }
+      }
+    }
+  </script>
 /* ReChess UI Controller powered by chess.js */
 (function () {
   const $ = (id) => document.getElementById(id);
