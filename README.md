@@ -2,6 +2,8 @@
 
 Gemini + Stockfish chess arena (RoChess-inspired UI).
 
+https://wc.cjtg999.lol/
+
 ## Files
 - `index.html` — page shell
 - `style.css` — styles
