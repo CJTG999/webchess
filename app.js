@@ -1326,7 +1326,22 @@ Choose the strongest legal move now.`;
       }
       renderArrowOverlay();
     });
-    boardEl.addEventListener('contextmenu', (e) => e.preventDefault());
+    // On the board, right-click is reserved exclusively for arrow drawing.
+    // Capture it before square/piece handlers so it can't trigger anything else.
+    boardEl.addEventListener('pointerdown', (e) => {
+      if (e.button !== 2 || e.pointerType !== 'mouse') return;
+      const sq = squareAtPoint(e.clientX, e.clientY);
+      if (!sq) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      drawingArrow = { from: sq, to: sq };
+      renderArrowOverlay();
+    }, true);
+    boardEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
 
     function renderBoard() {
       const files = ['a','b','c','d','e','f','g','h'];
@@ -1376,13 +1391,6 @@ Choose the strongest legal move now.`;
 
       boardEl.querySelectorAll('.square').forEach(el => {
         const sq = el.dataset.sq;
-        el.addEventListener('pointerdown', (e) => {
-          if (e.button !== 2 || e.pointerType !== 'mouse') return;
-          e.preventDefault();
-          e.stopPropagation();
-          drawingArrow = { from: sq, to: sq };
-          renderArrowOverlay();
-        });
         el.addEventListener('click', () => {
           if (suppressNextClick) {
             suppressNextClick = false;
