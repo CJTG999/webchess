@@ -116,6 +116,10 @@
     let lastMove = null;          // { from, to }
     let hintMove = null;          // { from, to, san }
     let pendingPromotion = null;  // { from, to }
+    let drawnArrows = [];         // [{ from, to }]
+    let arrowDraw = null;         // live RMB arrow preview state
+    let arrowSvgEl = null;
+    let arrowRafId = null;
     let isAiBusy = false;
     let arenaTimer = null;
     let logEntries = [];
@@ -1307,6 +1311,8 @@ Choose the strongest legal move now.`;
         pieceEl.addEventListener('dragstart', (e) => e.preventDefault());
         pieceEl.addEventListener('pointerdown', (e) => startPointerDrag(e, pieceEl));
       });
+
+      redrawArrows();
     }
 
     // Smooth Spring-Interpolated SVG Pointer Drag (zero square bg, velocity tilt & snap-back)
@@ -1504,6 +1510,282 @@ Choose the strongest legal move now.`;
       activeDrag = null;
       if (g) g.remove();
       renderBoard();
+    }
+
+    // =========================================================================
+    // Board arrows (RMB drag): live preview while held, snap to square on release
+    // =========================================================================
+    function ensureArrowOverlay() {
+      if (arrowSvgEl && arrowSvgEl.isConnected) return arrowSvgEl;
+      const frame = boardEl.parentElement;
+      if (!frame) return null;
+      if (getComputedStyle(frame).position === 'static') {
+        frame.style.position = 'relative';
+      }
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'board-arrow-overlay');
+      Object.assign(svg.style, {
+        position: 'absolute',
+        left: '0',
+        top: '0',
+        width: '100%',
+        height: '100%',
+        pointerEvents: 'none',
+        zIndex: '25',
+        overflow: 'visible'
+      });
+      const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
+      const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+      marker.setAttribute('id', 'boardArrowHead');
+      marker.setAttribute('viewBox', '0 0 10 10');
+      marker.setAttribute('refX', '9');
+      marker.setAttribute('refY', '5');
+      marker.setAttribute('markerWidth', '4.2');
+      marker.setAttribute('markerHeight', '4.2');
+      marker.setAttribute('orient', 'auto-start-reverse');
+      const tip = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      tip.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
+      tip.setAttribute('fill', 'rgba(255, 170, 40, 0.92)');
+      marker.appendChild(tip);
+      const markerPreview = document.createElementNS('http://www.w3.org/2000/svg', 'marker');
+      markerPreview.setAttribute('id', 'boardArrowHeadPreview');
+      markerPreview.setAttribute('viewBox', '0 0 10 10');
+      markerPreview.setAttribute('refX', '9');
+      markerPreview.setAttribute('refY', '5');
+      markerPreview.setAttribute('markerWidth', '4.2');
+      markerPreview.setAttribute('markerHeight', '4.2');
+      markerPreview.setAttribute('orient', 'auto-start-reverse');
+      const tipP = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      tipP.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
+      tipP.setAttribute('fill', 'rgba(255, 170, 40, 0.55)');
+      markerPreview.appendChild(tipP);
+      defs.appendChild(marker);
+      defs.appendChild(markerPreview);
+      svg.appendChild(defs);
+      frame.appendChild(svg);
+      arrowSvgEl = svg;
+      return arrowSvgEl;
+    }
+
+    function squareFromClientPoint(clientX, clientY) {
+      const el = document.elementFromPoint(clientX, clientY);
+      if (!el) return null;
+      const sqEl = el.closest ? el.closest('.square') : null;
+      return sqEl && sqEl.dataset.sq ? sqEl.dataset.sq : null;
+    }
+
+    function squareCenterInBoard(sq) {
+      const el = boardEl.querySelector(`[data-sq="${sq}"]`);
+      if (!el) return null;
+      const br = boardEl.getBoundingClientRect();
+      const sr = el.getBoundingClientRect();
+      return {
+        x: sr.left + sr.width / 2 - br.left,
+        y: sr.top + sr.height / 2 - br.top
+      };
+    }
+
+    function clientToBoardLocal(clientX, clientY) {
+      const br = boardEl.getBoundingClientRect();
+      return { x: clientX - br.left, y: clientY - br.top };
+    }
+
+    function makeArrowLine(x1, y1, x2, y2, preview, strokePx) {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', x1);
+      line.setAttribute('y1', y1);
+      line.setAttribute('x2', x2);
+      line.setAttribute('y2', y2);
+      line.setAttribute('stroke', preview ? 'rgba(255, 170, 40, 0.55)' : 'rgba(255, 170, 40, 0.92)');
+      line.setAttribute('stroke-width', String(strokePx));
+      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('marker-end', preview ? 'url(#boardArrowHeadPreview)' : 'url(#boardArrowHead)');
+      line.setAttribute('opacity', preview ? '0.85' : '1');
+      return line;
+    }
+
+    function redrawArrows() {
+      const svg = ensureArrowOverlay();
+      if (!svg) return;
+      const br = boardEl.getBoundingClientRect();
+      const w = Math.max(1, br.width);
+      const h = Math.max(1, br.height);
+      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      svg.setAttribute('preserveAspectRatio', 'none');
+
+      // Clear previous lines (keep defs)
+      while (svg.childNodes.length > 1) svg.removeChild(svg.lastChild);
+
+      const strokePx = Math.max(8, Math.min(18, w / 28));
+      const markerSize = Math.max(3.5, Math.min(5.5, w / 90));
+      const head = svg.querySelector('#boardArrowHead');
+      const headP = svg.querySelector('#boardArrowHeadPreview');
+      if (head) {
+        head.setAttribute('markerWidth', String(markerSize));
+        head.setAttribute('markerHeight', String(markerSize));
+      }
+      if (headP) {
+        headP.setAttribute('markerWidth', String(markerSize));
+        headP.setAttribute('markerHeight', String(markerSize));
+      }
+
+      for (const a of drawnArrows) {
+        const from = squareCenterInBoard(a.from);
+        const to = squareCenterInBoard(a.to);
+        if (!from || !to) continue;
+        // Shorten slightly so head sits before square center
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const shorten = Math.min(len * 0.14, strokePx * 1.6);
+        const x2 = to.x - (dx / len) * shorten;
+        const y2 = to.y - (dy / len) * shorten;
+        svg.appendChild(makeArrowLine(from.x, from.y, x2, y2, false, strokePx));
+      }
+
+      if (arrowDraw) {
+        const from = squareCenterInBoard(arrowDraw.fromSq);
+        if (from) {
+          const tipX = arrowDraw.curX;
+          const tipY = arrowDraw.curY;
+          const dx = tipX - from.x;
+          const dy = tipY - from.y;
+          const len = Math.hypot(dx, dy) || 1;
+          if (len > 6) {
+            const shorten = Math.min(len * 0.08, strokePx * 1.2);
+            const x2 = tipX - (dx / len) * shorten;
+            const y2 = tipY - (dy / len) * shorten;
+            svg.appendChild(makeArrowLine(from.x, from.y, x2, y2, true, strokePx * 0.92));
+          }
+        }
+      }
+    }
+
+    function runArrowPreviewLoop() {
+      if (!arrowDraw) return;
+      const dx = arrowDraw.targetX - arrowDraw.curX;
+      const dy = arrowDraw.targetY - arrowDraw.curY;
+      const lerp = 0.38;
+      arrowDraw.curX += dx * lerp;
+      arrowDraw.curY += dy * lerp;
+      redrawArrows();
+      if (Math.abs(dx) > 0.15 || Math.abs(dy) > 0.15 || arrowDraw) {
+        arrowRafId = requestAnimationFrame(runArrowPreviewLoop);
+      }
+    }
+
+    function startArrowDraw(e) {
+      if (e.button !== 2) return;
+      const fromSq = squareFromClientPoint(e.clientX, e.clientY);
+      if (!fromSq) return;
+      e.preventDefault();
+      const local = clientToBoardLocal(e.clientX, e.clientY);
+      const fromCenter = squareCenterInBoard(fromSq);
+      arrowDraw = {
+        fromSq,
+        curX: fromCenter ? fromCenter.x : local.x,
+        curY: fromCenter ? fromCenter.y : local.y,
+        targetX: local.x,
+        targetY: local.y
+      };
+      window.addEventListener('pointermove', onArrowDrawMove);
+      window.addEventListener('pointerup', onArrowDrawEnd);
+      window.addEventListener('pointercancel', onArrowDrawCancel);
+      if (arrowRafId) cancelAnimationFrame(arrowRafId);
+      arrowRafId = requestAnimationFrame(runArrowPreviewLoop);
+      redrawArrows();
+    }
+
+    function onArrowDrawMove(e) {
+      if (!arrowDraw) return;
+      const local = clientToBoardLocal(e.clientX, e.clientY);
+      arrowDraw.targetX = local.x;
+      arrowDraw.targetY = local.y;
+    }
+
+    function onArrowDrawEnd(e) {
+      if (!arrowDraw) return;
+      const fromSq = arrowDraw.fromSq;
+      // Prefer square under release point; fall back to nearest by current tip
+      let toSq = squareFromClientPoint(e.clientX, e.clientY);
+      if (!toSq) {
+        // Snap tip to nearest square center among all squares
+        let best = null;
+        let bestDist = Infinity;
+        boardEl.querySelectorAll('.square').forEach(el => {
+          const sq = el.dataset.sq;
+          const c = squareCenterInBoard(sq);
+          if (!c) return;
+          const d = Math.hypot(c.x - arrowDraw.curX, c.y - arrowDraw.curY);
+          if (d < bestDist) {
+            bestDist = d;
+            best = sq;
+          }
+        });
+        toSq = best;
+      }
+      cleanupArrowDrawListeners();
+      if (arrowRafId) {
+        cancelAnimationFrame(arrowRafId);
+        arrowRafId = null;
+      }
+      arrowDraw = null;
+
+      if (toSq && toSq !== fromSq) {
+        const idx = drawnArrows.findIndex(a => a.from === fromSq && a.to === toSq);
+        if (idx >= 0) {
+          drawnArrows.splice(idx, 1); // toggle off if same arrow already exists
+        } else {
+          drawnArrows.push({ from: fromSq, to: toSq });
+        }
+      }
+      redrawArrows();
+    }
+
+    function onArrowDrawCancel() {
+      cleanupArrowDrawListeners();
+      if (arrowRafId) {
+        cancelAnimationFrame(arrowRafId);
+        arrowRafId = null;
+      }
+      arrowDraw = null;
+      redrawArrows();
+    }
+
+    function cleanupArrowDrawListeners() {
+      window.removeEventListener('pointermove', onArrowDrawMove);
+      window.removeEventListener('pointerup', onArrowDrawEnd);
+      window.removeEventListener('pointercancel', onArrowDrawCancel);
+    }
+
+    function clearDrawnArrows() {
+      drawnArrows = [];
+      arrowDraw = null;
+      if (arrowRafId) {
+        cancelAnimationFrame(arrowRafId);
+        arrowRafId = null;
+      }
+      redrawArrows();
+    }
+
+    function initBoardArrows() {
+      ensureArrowOverlay();
+      boardEl.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+      });
+      // Capture RMB on the board frame so piece elements don't steal it
+      const frame = boardEl.parentElement;
+      const target = frame || boardEl;
+      target.addEventListener('pointerdown', (e) => {
+        if (e.button === 2) startArrowDraw(e);
+      });
+      // Left-click clears arrows (standard chess-UI behaviour)
+      boardEl.addEventListener('pointerdown', (e) => {
+        if (e.button === 0 && drawnArrows.length) {
+          clearDrawnArrows();
+        }
+      }, true);
+      window.addEventListener('resize', () => redrawArrows());
     }
 
     function findKingInCheckSquare() {
@@ -1720,6 +2002,7 @@ Choose the strongest legal move now.`;
       legalTargets = [];
       lastMove = null;
       hintMove = null;
+      clearDrawnArrows();
       lastEvalCp = 0;
       lastEvalMate = null;
       lastEvalDepth = 0;
@@ -2548,4 +2831,5 @@ Choose the strongest legal move now.`;
       initSfxControls();
       initPageAmbientEffects();
       initP2pControls();
+      initBoardArrows();
     });
