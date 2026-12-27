@@ -1250,6 +1250,7 @@ Choose the strongest legal move now.`;
     const boardArrows = [];
     let drawingArrow = null;
     let arrowOverlay = null;
+    let arrowRenderRaf = null;
 
     function squareCenter(sq) {
       const el = boardEl.querySelector(`.square[data-sq="${sq}"]`);
@@ -1277,7 +1278,7 @@ Choose the strongest legal move now.`;
       marker.setAttribute('refX', '5.5');
       marker.setAttribute('refY', '3.5');
       marker.setAttribute('orient', 'auto');
-      marker.setAttribute('markerUnits', 'strokeWidth');
+      marker.setAttribute('markerUnits', 'userSpaceOnUse');
       const head = document.createElementNS(arrowOverlay.namespaceURI, 'path');
       head.setAttribute('d', 'M0,0 L7,3.5 L0,7 Z');
       head.setAttribute('fill', 'rgba(65,145,255,0.78)');
@@ -1292,13 +1293,28 @@ Choose the strongest legal move now.`;
         line.setAttribute('x1', a.x); line.setAttribute('y1', a.y);
         line.setAttribute('x2', b.x); line.setAttribute('y2', b.y);
         line.setAttribute('stroke', preview ? 'rgba(100,175,255,0.62)' : 'rgba(65,145,255,0.78)');
-        line.setAttribute('stroke-width', Math.max(8, rect.width / 42));
+        line.setAttribute('stroke-width', Math.max(4, Math.min(7, rect.width / 110)));
         line.setAttribute('stroke-linecap', 'round');
         line.setAttribute('marker-end', 'url(#user-arrow-head)');
         arrowOverlay.appendChild(line);
       };
       boardArrows.forEach(a => draw(a.from, a.to));
-      if (drawingArrow && drawingArrow.to) draw(drawingArrow.from, drawingArrow.to, true);
+      if (drawingArrow) {
+        const a = squareCenter(drawingArrow.from);
+        const boardRect = boardEl.getBoundingClientRect();
+        if (a && drawingArrow.pointerX != null && drawingArrow.pointerY != null) {
+          const line = document.createElementNS(arrowOverlay.namespaceURI, 'line');
+          line.setAttribute('x1', a.x);
+          line.setAttribute('y1', a.y);
+          line.setAttribute('x2', drawingArrow.pointerX - boardRect.left);
+          line.setAttribute('y2', drawingArrow.pointerY - boardRect.top);
+          line.setAttribute('stroke', 'rgba(100,175,255,0.62)');
+          line.setAttribute('stroke-width', Math.max(4, Math.min(7, rect.width / 110)));
+          line.setAttribute('stroke-linecap', 'round');
+          line.setAttribute('marker-end', 'url(#user-arrow-head)');
+          arrowOverlay.appendChild(line);
+        }
+      }
       boardEl.style.position = 'relative';
       boardEl.appendChild(arrowOverlay);
     }
@@ -1311,14 +1327,22 @@ Choose the strongest legal move now.`;
 
     document.addEventListener('pointermove', (e) => {
       if (!drawingArrow) return;
+      drawingArrow.pointerX = e.clientX;
+      drawingArrow.pointerY = e.clientY;
       drawingArrow.to = squareAtPoint(e.clientX, e.clientY);
-      renderArrowOverlay();
+      if (arrowRenderRaf) cancelAnimationFrame(arrowRenderRaf);
+      arrowRenderRaf = requestAnimationFrame(() => {
+        arrowRenderRaf = null;
+        if (drawingArrow) renderArrowOverlay();
+      });
     });
     document.addEventListener('pointerup', (e) => {
       if (!drawingArrow) return;
       const from = drawingArrow.from;
       const to = squareAtPoint(e.clientX, e.clientY) || drawingArrow.to;
       drawingArrow = null;
+      if (arrowRenderRaf) cancelAnimationFrame(arrowRenderRaf);
+      arrowRenderRaf = null;
       if (to && from !== to) {
         const existing = boardArrows.findIndex(a => a.from === from && a.to === to);
         if (existing >= 0) boardArrows.splice(existing, 1);
