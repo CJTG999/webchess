@@ -2,7 +2,6 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <base href="https://cdn.jsdelivr.net/gh/CJTG999/webchess@latest/">
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/png" href="https://github.com/CJTG999/webchess/blob/main/favicon.png?raw=true">
   <title>WebChess! - RoChess Inspired Web Game!</title>
@@ -599,6 +598,7 @@
         <!-- Chessboard Container with ambient aura -->
         <div id="boardAura" class="arena-board-square ro-board-aura"><div class="w-full h-full ro-board-frame relative">
           <div id="board" class="grid grid-cols-8 w-full aspect-square"></div>
+          <svg id="arrowOverlay" class="arrow-overlay" aria-hidden="true"></svg>
 
           <!-- Game Over Overlay -->
           <div id="gameOverOverlay" class="hidden absolute inset-0 bg-[#0f1117]/75 backdrop-blur-sm flex items-center justify-center p-4 z-30">
