@@ -1353,13 +1353,13 @@ Choose the strongest legal move now.`;
     // Capture board right-clicks at document level so nested piece SVGs,
     // overlays, or board event handlers cannot bypass arrow drawing.
     document.addEventListener('pointerdown', (e) => {
-      if (e.button !== 2 || e.pointerType !== 'mouse') return;
+      if (e.button !== 2) return;
       const target = e.target && e.target.closest ? e.target.closest('.square') : null;
       if (!target || !boardEl.contains(target)) return;
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
-      drawingArrow = { from: target.dataset.sq, to: target.dataset.sq };
+      drawingArrow = { from: target.dataset.sq, to: target.dataset.sq, pointerX: e.clientX, pointerY: e.clientY };
       renderArrowOverlay();
     }, true);
     document.addEventListener('contextmenu', (e) => {
