@@ -1326,21 +1326,25 @@ Choose the strongest legal move now.`;
       }
       renderArrowOverlay();
     });
-    // On the board, right-click is reserved exclusively for arrow drawing.
-    // Capture it before square/piece handlers so it can't trigger anything else.
-    boardEl.addEventListener('pointerdown', (e) => {
+    // Capture board right-clicks at document level so nested piece SVGs,
+    // overlays, or board event handlers cannot bypass arrow drawing.
+    document.addEventListener('pointerdown', (e) => {
       if (e.button !== 2 || e.pointerType !== 'mouse') return;
-      const sq = squareAtPoint(e.clientX, e.clientY);
-      if (!sq) return;
+      const target = e.target && e.target.closest ? e.target.closest('.square') : null;
+      if (!target || !boardEl.contains(target)) return;
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
-      drawingArrow = { from: sq, to: sq };
+      drawingArrow = { from: target.dataset.sq, to: target.dataset.sq };
       renderArrowOverlay();
     }, true);
-    boardEl.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
+    document.addEventListener('contextmenu', (e) => {
+      const target = e.target && e.target.closest ? e.target.closest('.square') : null;
+      if (target && boardEl.contains(target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+      }
     }, true);
 
     function renderBoard() {
