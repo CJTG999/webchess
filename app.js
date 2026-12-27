@@ -1246,131 +1246,6 @@ Choose the strongest legal move now.`;
       };
     }
 
-    // User-drawn board arrows (right-click + drag), with a live preview.
-    const boardArrows = [];
-    let drawingArrow = null;
-    let arrowOverlay = null;
-    let arrowRenderRaf = null;
-
-    function squareCenter(sq) {
-      const el = boardEl.querySelector(`.square[data-sq="${sq}"]`);
-      if (!el) return null;
-      const boardRect = boardEl.getBoundingClientRect();
-      const rect = el.getBoundingClientRect();
-      return { x: rect.left + rect.width / 2 - boardRect.left, y: rect.top + rect.height / 2 - boardRect.top };
-    }
-
-    function renderArrowOverlay() {
-      if (!boardEl) return;
-      if (arrowOverlay) arrowOverlay.remove();
-      const rect = boardEl.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      arrowOverlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      arrowOverlay.setAttribute('viewBox', `0 0 ${rect.width} ${rect.height}`);
-      arrowOverlay.setAttribute('width', rect.width);
-      arrowOverlay.setAttribute('height', rect.height);
-      arrowOverlay.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:25;overflow:visible;';
-      const defs = document.createElementNS(arrowOverlay.namespaceURI, 'defs');
-      const marker = document.createElementNS(arrowOverlay.namespaceURI, 'marker');
-      marker.setAttribute('id', 'user-arrow-head');
-      marker.setAttribute('markerWidth', '7');
-      marker.setAttribute('markerHeight', '7');
-      marker.setAttribute('refX', '5.5');
-      marker.setAttribute('refY', '3.5');
-      marker.setAttribute('orient', 'auto');
-      marker.setAttribute('markerUnits', 'userSpaceOnUse');
-      const head = document.createElementNS(arrowOverlay.namespaceURI, 'path');
-      head.setAttribute('d', 'M0,0 L7,3.5 L0,7 Z');
-      head.setAttribute('fill', 'rgba(65,145,255,0.78)');
-      marker.appendChild(head);
-      defs.appendChild(marker);
-      arrowOverlay.appendChild(defs);
-
-      const draw = (from, to, preview = false) => {
-        const a = squareCenter(from), b = squareCenter(to);
-        if (!a || !b) return;
-        const line = document.createElementNS(arrowOverlay.namespaceURI, 'line');
-        line.setAttribute('x1', a.x); line.setAttribute('y1', a.y);
-        line.setAttribute('x2', b.x); line.setAttribute('y2', b.y);
-        line.setAttribute('stroke', preview ? 'rgba(100,175,255,0.62)' : 'rgba(65,145,255,0.78)');
-        line.setAttribute('stroke-width', Math.max(4, Math.min(7, rect.width / 110)));
-        line.setAttribute('stroke-linecap', 'round');
-        line.setAttribute('marker-end', 'url(#user-arrow-head)');
-        arrowOverlay.appendChild(line);
-      };
-      boardArrows.forEach(a => draw(a.from, a.to));
-      if (drawingArrow) {
-        const a = squareCenter(drawingArrow.from);
-        const boardRect = boardEl.getBoundingClientRect();
-        if (a && drawingArrow.pointerX != null && drawingArrow.pointerY != null) {
-          const line = document.createElementNS(arrowOverlay.namespaceURI, 'line');
-          line.setAttribute('x1', a.x);
-          line.setAttribute('y1', a.y);
-          line.setAttribute('x2', drawingArrow.pointerX - boardRect.left);
-          line.setAttribute('y2', drawingArrow.pointerY - boardRect.top);
-          line.setAttribute('stroke', 'rgba(100,175,255,0.62)');
-          line.setAttribute('stroke-width', Math.max(4, Math.min(7, rect.width / 110)));
-          line.setAttribute('stroke-linecap', 'round');
-          line.setAttribute('marker-end', 'url(#user-arrow-head)');
-          arrowOverlay.appendChild(line);
-        }
-      }
-      boardEl.style.position = 'relative';
-      boardEl.appendChild(arrowOverlay);
-    }
-
-    function squareAtPoint(x, y) {
-      const el = document.elementFromPoint(x, y);
-      const square = el && el.closest ? el.closest('.square') : null;
-      return square && boardEl.contains(square) ? square.dataset.sq : null;
-    }
-
-    document.addEventListener('pointermove', (e) => {
-      if (!drawingArrow) return;
-      drawingArrow.pointerX = e.clientX;
-      drawingArrow.pointerY = e.clientY;
-      drawingArrow.to = squareAtPoint(e.clientX, e.clientY);
-      if (arrowRenderRaf) cancelAnimationFrame(arrowRenderRaf);
-      arrowRenderRaf = requestAnimationFrame(() => {
-        arrowRenderRaf = null;
-        if (drawingArrow) renderArrowOverlay();
-      });
-    });
-    document.addEventListener('pointerup', (e) => {
-      if (!drawingArrow) return;
-      const from = drawingArrow.from;
-      const to = squareAtPoint(e.clientX, e.clientY) || drawingArrow.to;
-      drawingArrow = null;
-      if (arrowRenderRaf) cancelAnimationFrame(arrowRenderRaf);
-      arrowRenderRaf = null;
-      if (to && from !== to) {
-        const existing = boardArrows.findIndex(a => a.from === from && a.to === to);
-        if (existing >= 0) boardArrows.splice(existing, 1);
-        else boardArrows.push({ from, to });
-      }
-      renderArrowOverlay();
-    });
-    // Capture board right-clicks at document level so nested piece SVGs,
-    // overlays, or board event handlers cannot bypass arrow drawing.
-    document.addEventListener('pointerdown', (e) => {
-      if (e.button !== 2) return;
-      const target = e.target && e.target.closest ? e.target.closest('.square') : null;
-      if (!target || !boardEl.contains(target)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      e.stopImmediatePropagation();
-      drawingArrow = { from: target.dataset.sq, to: target.dataset.sq, pointerX: e.clientX, pointerY: e.clientY };
-      renderArrowOverlay();
-    }, true);
-    document.addEventListener('contextmenu', (e) => {
-      const target = e.target && e.target.closest ? e.target.closest('.square') : null;
-      if (target && boardEl.contains(target)) {
-        e.preventDefault();
-        e.stopPropagation();
-        e.stopImmediatePropagation();
-      }
-    }, true);
-
     function renderBoard() {
       const files = ['a','b','c','d','e','f','g','h'];
       const ranks = ['8','7','6','5','4','3','2','1'];
@@ -1427,7 +1302,6 @@ Choose the strongest legal move now.`;
           onSquareClick(sq);
         });
       });
-      renderArrowOverlay();
 
       boardEl.querySelectorAll('[data-piece-draggable="true"]').forEach(pieceEl => {
         pieceEl.addEventListener('dragstart', (e) => e.preventDefault());
